@@ -1,0 +1,108 @@
+---
+title: "Automate browser windows with pi-computer-use on macOS"
+description: "Control Safari, Chrome, Arc, and other macOS browsers with AX-first targeting, isolated windows, and AppleScript-accelerated address navigation."
+---
+
+`pi-computer-use` has built-in awareness of browser apps. When you target a browser window, the bridge tries to open a dedicated isolated window so it never touches the tab you are already working in. For address-bar workflows it uses an AX-first path where available, falling back to keystroke sequences otherwise.
+
+## Supported browsers
+
+The following browsers are recognized by bundle ID or app name:
+
+| Browser | Bundle ID |
+|---------|-----------|
+| Safari | `com.apple.Safari` |
+| Google Chrome | `com.google.Chrome` |
+| Chromium | `org.chromium.Chromium` |
+| Arc | `company.thebrowser.Browser` |
+| Brave | `com.brave.Browser` |
+| Microsoft Edge | `com.microsoft.edgemac` |
+| Vivaldi | `com.vivaldi.Vivaldi` |
+| Helium | `net.imput.helium` |
+| Firefox | `org.mozilla.firefox` |
+
+When `browser_use` is disabled in config, screenshots and actions against any of these apps are refused.
+
+## Isolated browser windows
+
+Rather than operating on whatever tab you have open, `pi-computer-use` automatically opens a new, dedicated browser window before taking control. This keeps your active browsing session undisturbed.
+
+The bridge waits for the new window to appear and then locks onto it as the controlled window. All subsequent actions go to that window until you call `screenshot` again with a different target.
+
+<Warning>
+  Isolated window bootstrap uses AppleScript and is not AX-only. If strict AX mode (stealth mode) is enabled, the bridge cannot open a new browser window for you and will throw an error. Open the window yourself first, then call `screenshot` to select it.
+</Warning>
+
+## Address-bar workflow
+
+The most common browser workflow is navigating to a URL. The standard pattern uses `Command+L` to focus the address bar, followed by text input and `Enter` to navigate.
+
+```ts
+computer_actions({
+  captureId: "...",
+  actions: [
+    { type: "keypress", keys: ["Command+L"] },
+    { type: "type_text", text: "https://example.com" },
+    { type: "keypress", keys: ["Enter"] }
+  ]
+})
+```
+
+Batching these three actions together in a single `computer_actions` call is more efficient than issuing them one at a time — see [Batch actions](/guides/batching) for details.
+
+### AX-first path for Safari and Chrome-family browsers
+
+For Safari and Chromium-family browsers (Chrome, Chromium, Arc, Brave, Edge, Vivaldi, Helium), the bridge detects the Enter keypress that follows an address-bar focus and uses AppleScript to set the URL directly rather than simulating raw keystrokes. This is faster and more reliable than typing character-by-character.
+
+The AX-first path activates automatically when:
+
+1. The previous action focused the address bar via `Command+L` or an AX ref.
+2. Text was typed or set into the address field.
+3. The next action is `keypress` with `Enter` or `Return`.
+
+No special configuration is required — the bridge handles the detection internally.
+
+## Configuration
+
+<AccordionGroup>
+  <Accordion title="Disable browser control">
+    Set `browser_use` to `false` in your config to refuse all browser screenshots and actions:
+
+    ```json
+    {
+      "browser_use": false
+    }
+    ```
+
+    Or with an environment variable:
+
+    ```bash
+    PI_COMPUTER_USE_BROWSER_USE=0
+    ```
+
+    See [configuration](/guides/configuration) for file locations and full option reference.
+  </Accordion>
+  <Accordion title="Strict AX mode and browsers">
+    Strict AX mode blocks the AppleScript-based bootstrap that opens a new browser window. If you need to run in strict mode and also control a browser:
+
+    1. Open a dedicated browser window yourself before starting the session.
+    2. Call `screenshot({ app: "Safari" })` (or your browser of choice) to select it.
+    3. Proceed with AX-based actions normally.
+
+    The AX-first address-bar path (AppleScript URL set) still works in strict mode once a window is already open.
+  </Accordion>
+</AccordionGroup>
+
+## Tips
+
+<Tip>
+  Use `set_text` with an AX ref for the address field when the latest screenshot exposes one with `canSetValue`. This is faster than `Command+L` + `type_text` and works reliably in strict AX mode.
+</Tip>
+
+<Tip>
+  After navigating, call `screenshot` again to get fresh AX targets for the newly loaded page before trying to interact with its content.
+</Tip>
+
+<Note>
+  Firefox does not have a Chromium-family bundle ID, so the AppleScript URL-set shortcut is not available for Firefox address navigation. The keystroke sequence (`Command+L` → type → `Enter`) still works.
+</Note>

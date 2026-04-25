@@ -1,0 +1,85 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "pi-computer-use",
+  "projectDescription": "A macOS computer-use extension for Pi agents that provides semantic GUI control via Accessibility (AX) targets, screenshot capture, and a full suite of pointer and keyboard tools.",
+  "theme": "luma",
+  "primaryColor": "#848c8e",
+  "lightColor": "#11161e",
+  "darkColor": "#cfd0d2",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/ax-targets",
+              "concepts/semantic-state",
+              "concepts/execution-modes"
+            ]
+          },
+          {
+            "group": "Tools",
+            "pages": [
+              "tools/screenshot",
+              "tools/click-and-mouse",
+              "tools/keyboard",
+              "tools/text-input",
+              "tools/computer-actions"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/browser-workflows",
+              "guides/batching",
+              "guides/strict-ax-mode",
+              "guides/configuration"
+            ]
+          },
+          {
+            "group": "Development",
+            "pages": [
+              "development/local-setup",
+              "development/benchmarks",
+              "troubleshooting"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "AX-first semantic GUI control using Accessibility targets (@e1, @e2, ...)",
+    "Screenshot capture with automatic semantic state extraction",
+    "Batched computer actions via computer_actions for efficient multi-step sequences",
+    "Strict AX / stealth mode for fully background-safe operation without foreground focus or raw events",
+    "Browser-aware targeting with isolated window management for Safari, Chrome, Firefox, and more",
+    "Execution metadata reporting stealth vs. default variants for every action",
+    "Native Swift helper using ScreenCaptureKit, AppKit, and CoreGraphics for macOS 15+"
+  ],
+  "publicApiSurface": [
+    "screenshot({ app?, windowTitle? })",
+    "click({ x?, y?, ref?, button?, clickCount?, captureId? })",
+    "double_click({ x?, y?, ref?, button?, captureId? })",
+    "move_mouse({ x, y, captureId? })",
+    "drag({ path?, ref?, captureId? })",
+    "scroll({ x?, y?, ref?, scrollX?, scrollY?, captureId? })",
+    "keypress({ keys })",
+    "type_text({ text })",
+    "set_text({ text, ref? })",
+    "wait({ ms? })",
+    "computer_actions({ actions, captureId? })",
+    "ensureComputerUseSetup(ctx, signal?)",
+    "HELPER_STABLE_PATH"
+  ]
+}

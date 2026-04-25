@@ -1,0 +1,205 @@
+---
+title: "computer_actions — batch GUI actions for Pi agents"
+description: "Run 1–20 GUI actions in a single call and receive one post-action semantic state. Use when intermediate inspection between steps is not needed."
+---
+
+`computer_actions` executes a sequence of GUI actions in the current controlled window and returns a single post-action semantic state update. Use it to save turns and tokens when the next series of actions is obvious from the latest screenshot and no intermediate inspection is required between steps.
+
+<Warning>
+  Do not batch when you need to inspect the result of an intermediate action before deciding the next one. Use individual tools instead, taking a `screenshot` between steps to observe state changes.
+</Warning>
+
+## Parameters
+
+<ParamField body="actions" type="object[]" required>
+  An array of one to twenty `ComputerAction` objects to run sequentially. Each object must include a `type` field identifying the action. See [Action types](#action-types) below.
+</ParamField>
+
+<ParamField body="captureId" type="string">
+  Optional screenshot capture ID to validate that coordinates in the batch were derived from the latest screenshot. Applies to all coordinate-based actions in the batch.
+</ParamField>
+
+## Action types
+
+Each action in the `actions` array is a `ComputerAction` object with a `type` discriminant plus the parameters for that action type.
+
+<AccordionGroup>
+  <Accordion title="click">
+    Activate a UI element by ref or coordinates.
+
+    | Field | Type | Notes |
+    |-------|------|-------|
+    | `type` | `"click"` | Required |
+    | `ref` | `string` | AX ref, e.g. `@e1` |
+    | `x` | `number` | X coordinate in screenshot pixels |
+    | `y` | `number` | Y coordinate in screenshot pixels |
+    | `button` | `"left" \| "right" \| "middle"` | Default `"left"` |
+    | `clickCount` | `number` | Default `1`, clamped 1–3 |
+    | `captureId` | `string` | Per-action capture validation |
+  </Accordion>
+
+  <Accordion title="double_click">
+    Double-click a UI element by ref or coordinates.
+
+    | Field | Type | Notes |
+    |-------|------|-------|
+    | `type` | `"double_click"` | Required |
+    | `ref` | `string` | AX ref |
+    | `x` | `number` | X coordinate |
+    | `y` | `number` | Y coordinate |
+    | `button` | `"left" \| "right" \| "middle"` | Default `"left"` |
+    | `captureId` | `string` | Per-action capture validation |
+  </Accordion>
+
+  <Accordion title="move_mouse">
+    Move the mouse cursor to coordinates.
+
+    | Field | Type | Notes |
+    |-------|------|-------|
+    | `type` | `"move_mouse"` | Required |
+    | `x` | `number` | Required. X coordinate |
+    | `y` | `number` | Required. Y coordinate |
+    | `captureId` | `string` | Per-action capture validation |
+  </Accordion>
+
+  <Accordion title="drag">
+    Drag along a path of coordinates or adjust an AX adjustable element.
+
+    | Field | Type | Notes |
+    |-------|------|-------|
+    | `type` | `"drag"` | Required |
+    | `path` | `{ x: number; y: number }[]` | At least two points |
+    | `ref` | `string` | AX adjustable target ref |
+    | `captureId` | `string` | Per-action capture validation |
+  </Accordion>
+
+  <Accordion title="scroll">
+    Scroll at coordinates or an AX scroll target ref.
+
+    | Field | Type | Notes |
+    |-------|------|-------|
+    | `type` | `"scroll"` | Required |
+    | `ref` | `string` | AX scroll ref |
+    | `x` | `number` | X coordinate |
+    | `y` | `number` | Y coordinate |
+    | `scrollX` | `number` | Horizontal delta in pixels |
+    | `scrollY` | `number` | Vertical delta (positive = down) |
+    | `captureId` | `string` | Per-action capture validation |
+  </Accordion>
+
+  <Accordion title="keypress">
+    Press one or more keys or chord strings.
+
+    | Field | Type | Notes |
+    |-------|------|-------|
+    | `type` | `"keypress"` | Required |
+    | `keys` | `string[]` | At least one key name or chord string |
+  </Accordion>
+
+  <Accordion title="type_text">
+    Insert text at the current cursor position.
+
+    | Field | Type | Notes |
+    |-------|------|-------|
+    | `type` | `"type_text"` | Required |
+    | `text` | `string` | Text to insert |
+  </Accordion>
+
+  <Accordion title="set_text">
+    Replace an AX text control value by ref or focused field.
+
+    | Field | Type | Notes |
+    |-------|------|-------|
+    | `type` | `"set_text"` | Required |
+    | `text` | `string` | Replacement value |
+    | `ref` | `string` | AX text ref with `canSetValue` |
+  </Accordion>
+
+  <Accordion title="wait">
+    Pause briefly before the next action.
+
+    | Field | Type | Notes |
+    |-------|------|-------|
+    | `type` | `"wait"` | Required |
+    | `ms` | `number` | Milliseconds to wait. Default ~1000ms |
+  </Accordion>
+</AccordionGroup>
+
+## What it returns
+
+`computer_actions` returns a single semantic state update after all actions in the batch have completed — equivalent to what an individual action tool would return after the final step.
+
+<ResponseField name="target" type="object" required>
+  The controlled window after all actions complete.
+</ResponseField>
+
+<ResponseField name="capture" type="object" required>
+  Capture metadata for the post-batch screenshot state.
+</ResponseField>
+
+<ResponseField name="axTargets" type="object[]">
+  Semantic AX targets for the window's state after the batch completes.
+</ResponseField>
+
+<ResponseField name="execution" type="object" required>
+  Batch execution metadata, including per-action `BatchActionTrace` records.
+  <Expandable title="properties">
+    <ResponseField name="strategy" type="string" required>
+      Always `"batch"` for `computer_actions` results.
+    </ResponseField>
+    <ResponseField name="actionCount" type="number">
+      Total number of actions submitted.
+    </ResponseField>
+    <ResponseField name="completedActionCount" type="number">
+      Number of actions that completed successfully.
+    </ResponseField>
+    <ResponseField name="actions" type="object[]">
+      Per-action trace records, each including `index`, `type`, `strategy`, `durationMs`, `variant` (`"stealth"` or `"default"`), and AX attempt details.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="image" type="image">
+  Attached only when AX coverage after the batch is too weak to operate reliably.
+</ResponseField>
+
+## Example
+
+```ts
+computer_actions({
+  captureId: "...",
+  actions: [
+    { type: "click", ref: "@e1" },
+    { type: "set_text", ref: "@e2", text: "https://example.com" },
+    { type: "keypress", keys: ["Enter"] }
+  ]
+})
+```
+
+This clicks a button, sets a URL field, and submits — all in one round trip.
+
+## Browser address-bar workflow
+
+```ts
+computer_actions({
+  captureId: "...",
+  actions: [
+    { type: "keypress", keys: ["Command+L"] },
+    { type: "type_text", text: "https://example.com" },
+    { type: "keypress", keys: ["Enter"] }
+  ]
+})
+```
+
+## When to use computer_actions vs individual tools
+
+| Situation | Recommendation |
+|-----------|----------------|
+| Actions are obvious from the latest screenshot | Use `computer_actions` |
+| You need to inspect an intermediate result | Use individual tools with `screenshot` between steps |
+| A step depends on dynamic content revealed by a previous step | Use individual tools |
+| Filling a form with known field refs | Use `computer_actions` |
+
+<Info>
+  The batch limit is 20 actions per call (`BATCH_MAX_ACTIONS = 20`). Each action runs with an 80 ms gap between steps to allow the UI to settle.
+</Info>

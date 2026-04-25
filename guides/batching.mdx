@@ -1,0 +1,97 @@
+---
+title: "Batch multiple GUI actions with computer_actions"
+description: "Submit up to 20 sequential actions in a single call and get one post-action state update instead of round-tripping after every step."
+---
+
+`computer_actions` lets you submit a sequence of actions in a single tool call. Instead of waiting for a screenshot and state update between each action, the bridge executes all actions in order and returns one consolidated result at the end. This cuts down on round-trips for sequences where you already know each next step.
+
+## How batching works
+
+A `computer_actions` call accepts between 1 and 20 actions. The bridge executes them in order with an 80 ms gap between each action, then captures a single post-action screenshot and state update.
+
+Each action in the result includes its own execution metadata — including whether it used the `stealth` or `default` variant — so you can inspect exactly what happened at each step.
+
+<Note>
+  The maximum batch size is **20 actions** per call. Exceeding this limit throws an error.
+</Note>
+
+## When to batch
+
+Batch actions when the sequence is obvious and intermediate state does not matter — for example, focusing a field, setting its value, and pressing Enter to submit.
+
+```ts
+computer_actions({
+  captureId: "...",
+  actions: [
+    { type: "click", ref: "@e1" },
+    { type: "set_text", ref: "@e2", text: "hello" },
+    { type: "keypress", keys: ["Enter"] }
+  ]
+})
+```
+
+Another common fit is browser address-bar navigation:
+
+```ts
+computer_actions({
+  captureId: "...",
+  actions: [
+    { type: "keypress", keys: ["Command+L"] },
+    { type: "type_text", text: "https://example.com" },
+    { type: "keypress", keys: ["Enter"] }
+  ]
+})
+```
+
+Good candidates for batching:
+
+- Keystroke shortcuts followed by text input
+- Click → type → submit sequences
+- Multi-step form fills where fields are already visible
+
+## When NOT to batch
+
+Do not batch when the next action depends on seeing the intermediate result.
+
+```ts
+// Don't batch this — the modal only appears after the first click,
+// and you need to see it to find the confirm button ref.
+// Bad:
+computer_actions({
+  captureId: "...",
+  actions: [
+    { type: "click", ref: "@e5" },        // opens a confirmation modal
+    { type: "click", ref: "@e-confirm" }  // ref may not exist yet
+  ]
+})
+
+// Good: issue the first click, call screenshot to see the modal,
+// then click the confirm button.
+click({ ref: "@e5" })
+// ... call screenshot ...
+click({ ref: "@e-confirm" })
+```
+
+Situations that require individual calls:
+
+- The next action targets a UI element that only appears after an earlier action completes
+- You need to read a value from the screen to decide what to do next
+- An action may fail and you want to branch on the result
+
+## Execution metadata per action
+
+Each action in the batch result includes a `stealthCompatible` flag. When every action in the batch used the `stealth` variant, the overall batch result also reports `stealthCompatible: true`. If any action fell back to a non-AX path, the flag is `false`.
+
+Use this to verify that a batch stayed within AX-only execution when running in strict AX mode.
+
+## Timing
+
+| Timing parameter | Value |
+|---|---|
+| Gap between actions | 80 ms |
+| Settle time (all-stealth batch) | 120 ms |
+| Settle time (any default-variant action) | 280 ms |
+
+<Tip>
+  Batching a sequence of 3–5 obvious actions can meaningfully reduce total wall-clock time compared to issuing each action individually, because you eliminate multiple round-trips and wait only one settle period instead of one per action.
+</Tip>

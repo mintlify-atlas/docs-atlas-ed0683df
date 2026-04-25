@@ -1,0 +1,167 @@
+---
+title: "Semantic state: what every pi-computer-use tool returns"
+description: "Every tool result includes target, capture, axTargets, and execution. Covers each field's meaning, when images are attached, and the coordinate space."
+---
+
+Every tool in pi-computer-use returns a structured result after it acts. Rather than returning only a screenshot, the result carries semantic state: the app and window being controlled, a capture record that anchors coordinates, a list of AX targets for the next action, and an execution trace that tells you exactly how the action was performed. An image is attached only when the AX coverage is too weak to operate without visual context.
+
+## Result structure
+
+Tool results conform to `ComputerUseDetails` in `src/bridge.ts`:
+
+```ts
+interface ComputerUseDetails {
+  tool: string;
+  target: {
+    app: string;
+    bundleId?: string;
+    pid: number;
+    windowTitle: string;
+    windowId: number;
+  };
+  capture: {
+    captureId: string;
+    width: number;
+    height: number;
+    scaleFactor: number;
+    timestamp: number;
+    coordinateSpace: "window-relative-screenshot-pixels";
+  };
+  axTargets?: AxTarget[];
+  activation: ActivationFlags;
+  execution: ExecutionTrace;
+  config?: {
+    browser_use: boolean;
+    stealth_mode: boolean;
+  };
+  imageReason?: ImageReason;
+}
+```
+
+### `target`
+
+Identifies the controlled window at the time of the action:
+
+| Field         | Type      | Description                                      |
+|---------------|-----------|--------------------------------------------------|
+| `app`         | `string`  | Display name of the application, e.g. `"Safari"` |
+| `bundleId`    | `string?` | macOS bundle ID, e.g. `"com.apple.Safari"`       |
+| `pid`         | `number`  | Process ID of the application                    |
+| `windowTitle` | `string`  | Title of the controlled window                   |
+| `windowId`    | `number`  | Stable numeric window identifier                 |
+
+### `capture`
+
+Describes the screenshot frame that defines the coordinate space for this result:
+
+| Field            | Type     | Description                                         |
+|------------------|----------|-----------------------------------------------------|
+| `captureId`      | `string` | UUID identifying this specific capture              |
+| `width`          | `number` | Screenshot width in pixels                          |
+| `height`         | `number` | Screenshot height in pixels                         |
+| `scaleFactor`    | `number` | Retina scale factor, typically `2` on Retina displays |
+| `timestamp`      | `number` | Unix millisecond timestamp of the capture           |
+| `coordinateSpace`| `string` | Always `"window-relative-screenshot-pixels"`        |
+
+<Info>
+Pass `captureId` to coordinate-based tools to validate that your coordinates come from the right screenshot. If the captureId does not match the current state, the tool throws a stale capture error.
+</Info>
+
+### `axTargets`
+
+A list of `AxTarget` objects representing the interactive elements in the current window. Each entry has a short ref like `@e1`, a role, a label, and capability flags. See [AX targets](/concepts/ax-targets) for the full field reference and how to use them.
+
+Tool output includes a formatted list of AX targets when they are available:
+
+```text
+@e1 AXButton "Submit" [press,focus]
+@e2 AXTextField "Search" [setValue,focus]
+@e3 AXScrollArea "(unlabeled)" [scroll]
+```
+
+### `execution`
+
+An `ExecutionTrace` that records how the action was performed. See [Execution modes](/concepts/execution-modes) for the full field reference and strategy list.
+
+```json
+{
+  "strategy": "ax_press",
+  "runtimeMode": "stealth",
+  "variant": "stealth",
+  "stealthCompatible": true,
+  "axAttempted": true,
+  "axSucceeded": true,
+  "fallbackUsed": false
+}
+```
+
+## When images are attached
+
+Images are included in the result only when the AX coverage is insufficient for reliable next-step decisions. The `imageReason` field indicates which condition triggered the attachment:
+
+| `imageReason`              | Condition                                                                             |
+|----------------------------|---------------------------------------------------------------------------------------|
+| `fallback_recovery`        | The action used a non-AX fallback path                                                |
+| `no_ax_targets`            | No AX targets were found in the window                                                |
+| `sparse_ax_targets`        | Fewer than 3 AX targets were found                                                    |
+| `weak_ax_targets`          | No strong AX targets (text fields, labeled pressable buttons, or links) were found    |
+| `unlabeled_ax_targets`     | More than half of the AX targets have no label                                        |
+| `duplicated_ax_labels`     | AX target labels are highly duplicated, reducing their usefulness for disambiguation  |
+| `browser_wait_verification`| The `wait` tool was called on a browser window, and the page may have changed visually |
+
+When no image is attached and `imageReason` is absent, the AX targets alone are sufficient. You can proceed directly to the next action using a ref from `axTargets`.
+
+<Tip>
+If you receive an image, inspect `imageReason` to understand why. `fallback_recovery` means the previous action used a pointer event and the state may have changed in a way AX did not capture.
+</Tip>
+
+## Coordinate space
+
+All coordinates in tool calls and in `axTargets` use `"window-relative-screenshot-pixels"`. This means:
+
+- Origin `(0, 0)` is the top-left corner of the screenshot of the controlled window.
+- `x` increases to the right, `y` increases downward.
+- Coordinates are in screenshot pixels, which are scaled by `scaleFactor` relative to logical points on Retina displays.
+
+Passing a coordinate from one screenshot to a tool call that uses a different `captureId` will be rejected. Always use the `captureId` from the same result as the coordinates.
+
+## Example tool result
+
+```json
+{
+  "tool": "click",
+  "target": {
+    "app": "Safari",
+    "bundleId": "com.apple.Safari",
+    "pid": 1234,
+    "windowTitle": "Example Domain",
+    "windowId": 56
+  },
+  "capture": {
+    "captureId": "b3f2a1d0-...",
+    "width": 1440,
+    "height": 900,
+    "scaleFactor": 2,
+    "timestamp": 1714000000000,
+    "coordinateSpace": "window-relative-screenshot-pixels"
+  },
+  "axTargets": [
+    {
+      "ref": "@e1",
+      "role": "AXButton",
+      "title": "More information...",
+      "canPress": true,
+      "canFocus": true
+    }
+  ],
+  "execution": {
+    "strategy": "ax_press",
+    "runtimeMode": "stealth",
+    "variant": "stealth",
+    "stealthCompatible": true,
+    "axAttempted": true,
+    "axSucceeded": true,
+    "fallbackUsed": false
+  }
+}
+```

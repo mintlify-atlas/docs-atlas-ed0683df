@@ -1,133 +1,76 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
-icon: 'star'
+title: "pi-computer-use docs: AX-first macOS computer use"
+description: "Give Pi agents AX-first computer use on macOS. Control visible windows with semantic AX targets, screenshots, and pointer and keyboard tools."
 ---
 
-## Setting up
+`pi-computer-use` is a Pi extension that gives AI agents a semantic computer-use surface for macOS. Rather than relying on raw pixel coordinates, it exposes Accessibility (AX) targets — named references like `@e1`, `@e2` — so Pi can click, type, scroll, and navigate without guesswork. Screenshots are attached only when AX coverage is too weak to operate reliably.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Install the extension and run your first screenshot and click in under five minutes.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Installation" icon="download" href="/installation">
+    Install via Pi or npm. Covers permissions, helper setup, and version pinning.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="AX Targets" icon="crosshairs" href="/concepts/ax-targets">
+    Understand how semantic refs work, what capabilities they expose, and when to use them.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Tool Reference" icon="wrench" href="/tools/screenshot">
+    Every tool — screenshot, click, scroll, keypress, type_text, set_text, and more.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## How it works
 
-Everything you need to create world-class documentation.
+`pi-computer-use` has three layers working together:
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+1. **Pi extension** — registers public tools and the `/computer-use` command inside Pi.
+2. **TypeScript bridge** — manages the controlled window, AX refs, fallback policy, batching, and execution metadata.
+3. **Native Swift helper** — talks to macOS Accessibility, ScreenCaptureKit, AppKit, and CoreGraphics.
 
-## Make your content agent ready
+The result: Pi sees useful AX targets first, falls back to screenshots only when needed, and reports whether each action stayed background-safe.
 
-Make your docs work for humans and AI agents alike.
+## Get started
 
-<Columns cols={2}>
-  <Card
-    title="Prompt component"
-    icon="robot"
-    href="/agent-ready/prompt"
-  >
-    Embed shareable AI prompts readers can copy or open in Cursor.
-  </Card>
-  <Card
-    title="Visibility"
-    icon="eye"
-    href="/agent-ready/visibility"
-  >
-    Show different content to humans and agents reading your docs.
-  </Card>
-  <Card
-    title="Contextual menu"
-    icon="bolt"
-    href="/agent-ready/contextual"
-  >
-    Give readers one-click access to Claude, ChatGPT, Cursor, and more.
-  </Card>
-  <Card
-    title="AI coding tools"
-    icon="wand-magic-sparkles"
-    href="/ai-tools/claude-code"
-  >
-    Set up Claude Code, Cursor, or Windsurf with Mintlify's skill.
-  </Card>
-</Columns>
+<Steps>
+  <Step title="Install the extension">
+    Install via Pi using a pinned release tag:
+    ```bash
+    pi install git:github.com/injaneity/pi-computer-use#v0.2.0
+    ```
+  </Step>
+  <Step title="Grant macOS permissions">
+    On first run, Pi will prompt you to grant **Accessibility** and **Screen Recording** to the native helper at `~/.pi/agent/helpers/pi-computer-use/bridge`.
+  </Step>
+  <Step title="Take a screenshot">
+    Start Pi interactively and call `screenshot` to select your first controlled window:
+    ```ts
+    screenshot({ app: "Safari" })
+    ```
+  </Step>
+  <Step title="Control with AX refs">
+    Use the returned AX refs to click, type, and scroll without coordinates:
+    ```ts
+    click({ ref: "@e1" })
+    set_text({ ref: "@e2", text: "https://example.com" })
+    keypress({ keys: ["Enter"] })
+    ```
+  </Step>
+</Steps>
 
-## Need inspiration?
+## Key capabilities
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<CardGroup cols={2}>
+  <Card title="AX-first targeting" icon="bullseye-arrow" href="/concepts/ax-targets">
+    Semantic refs like `@e1` map to real UI elements with capabilities: `canPress`, `canSetValue`, `canScroll`, and `adjust`.
+  </Card>
+  <Card title="Batched actions" icon="layer-group" href="/guides/batching">
+    `computer_actions` runs up to 20 actions in one call with a single post-action state update.
+  </Card>
+  <Card title="Browser-aware" icon="browser" href="/guides/browser-workflows">
+    Automatically opens isolated browser windows and uses AppleScript-accelerated address navigation.
+  </Card>
+  <Card title="Strict AX mode" icon="shield-halved" href="/guides/strict-ax-mode">
+    Stealth mode restricts all actions to background-safe AX paths — no raw events, no cursor takeover.
+  </Card>
+</CardGroup>

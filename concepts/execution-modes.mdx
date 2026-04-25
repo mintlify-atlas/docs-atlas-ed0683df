@@ -1,0 +1,184 @@
+---
+title: "Execution modes: stealth vs default in pi-computer-use"
+description: "Two execution variants: stealth uses AX-only paths for background windows; default falls back to raw events. Covers 16 strategies and strict AX mode."
+---
+
+Every action in pi-computer-use runs through one of two execution variants: `stealth` or `default`. The variant determines whether the action stays within the macOS Accessibility API or falls back to raw pointer and keyboard events that require the window to be in the foreground. Every tool result includes an `execution` field that records exactly which variant and strategy were used.
+
+## Execution variants
+
+`ExecutionVariant` is defined in `src/bridge.ts` as:
+
+```ts
+type ExecutionVariant = "stealth" | "default";
+```
+
+### `stealth`
+
+The action used only Accessibility API calls. No pointer events were generated, the cursor did not move, and the controlled window did not need to be focused. This is safe when the user is actively working in another window.
+
+### `default`
+
+The action used raw pointer events, raw keyboard events, or a foreground focus fallback. The controlled window may have been raised to the front. This variant is used when an AX path was unavailable or unsuccessful.
+
+<Note>
+`stealth` does not mean the action was invisible to the OS. It means the action did not require the controlled window to have foreground focus or move the system cursor.
+</Note>
+
+## Execution strategies
+
+The `strategy` field in `ExecutionTrace` records the specific mechanism used. There are 16 possible strategies:
+
+```ts
+interface ExecutionTrace {
+  strategy:
+    | "screenshot"
+    | "wait"
+    | "batch"
+    | "ax_press"
+    | "ax_focus"
+    | "coordinate_event_click"
+    | "coordinate_event_double_click"
+    | "coordinate_event_move"
+    | "coordinate_event_drag"
+    | "coordinate_event_scroll"
+    | "ax_scroll"
+    | "ax_action"
+    | "browser_open_location"
+    | "ax_set_value"
+    | "raw_keypress"
+    | "raw_key_text";
+  // ...
+}
+```
+
+| Strategy                       | Variant   | Description                                                                              |
+|-------------------------------|-----------|------------------------------------------------------------------------------------------|
+| `screenshot`                  | `stealth` | AX query and optional image capture; no input dispatched                                 |
+| `wait`                        | `stealth` | Sleep followed by an AX query; no input dispatched                                       |
+| `batch`                       | mixed     | `computer_actions` batch; variant reflects whether all actions stayed stealth            |
+| `ax_press`                    | `stealth` | AX press action on a specific element or at a point                                      |
+| `ax_focus`                    | `stealth` | AX focus action on a specific element or at a point                                      |
+| `coordinate_event_click`      | `default` | Raw mouse button down/up at a window-relative coordinate                                 |
+| `coordinate_event_double_click` | `default` | Raw double mouse button event at a coordinate                                          |
+| `coordinate_event_move`       | `default` | Raw mouse move to a coordinate; moves the system cursor                                  |
+| `coordinate_event_drag`       | `default` | Raw mouse drag along a path of coordinates                                               |
+| `coordinate_event_scroll`     | `default` | Raw scroll wheel event at a coordinate                                                   |
+| `ax_scroll`                   | `stealth` | AX scroll on an element or at a point                                                    |
+| `ax_action`                   | `stealth` | Generic AX action such as confirm, cancel, or increment/decrement                        |
+| `browser_open_location`       | `stealth` | AppleScript URL navigation in a browser window (Safari or Chromium family)               |
+| `ax_set_value`                | `stealth` | Direct AX value replacement on a text element                                            |
+| `raw_keypress`                | `default` | Raw system keyboard event; requires foreground focus                                     |
+| `raw_key_text`                | `default` | Raw character insertion via keyboard API; requires foreground focus                       |
+
+## Full execution trace
+
+The complete `ExecutionTrace` interface:
+
+```ts
+interface ExecutionTrace {
+  strategy: ExecutionStrategy;      // which mechanism was used
+  axAttempted?: boolean;            // whether an AX path was tried
+  axSucceeded?: boolean;            // whether the AX path succeeded
+  fallbackUsed?: boolean;           // whether a non-AX fallback was used
+  runtimeMode?: ExecutionVariant;   // configured mode (stealth if strict AX, else default)
+  variant?: ExecutionVariant;       // actual variant used for this action
+  stealthCompatible?: boolean;      // true if variant === "stealth"
+  nonStealthReason?: string;        // why a stealth path was not used
+  actionCount?: number;             // batch: total actions submitted
+  completedActionCount?: number;    // batch: actions that completed
+  actions?: BatchActionTrace[];     // batch: per-action traces
+}
+```
+
+### `runtimeMode` vs `variant`
+
+These two fields are distinct:
+
+- **`runtimeMode`** — the configured execution policy. It is `"stealth"` when [strict AX mode](/guides/strict-ax-mode) is enabled, and `"default"` otherwise. This field reflects global config, not what actually happened.
+- **`variant`** — the actual variant used for this specific action. An action can succeed via `"stealth"` even when `runtimeMode` is `"default"`, because pi-computer-use always tries an AX path first.
+
+### `stealthCompatible`
+
+`stealthCompatible` is `true` when `variant === "stealth"`. You can use this flag to audit whether a given action would be safe in strict AX mode without enabling it globally.
+
+## Batch execution metadata
+
+When `strategy` is `"batch"`, the `actions` array contains a `BatchActionTrace` for each action in the batch. Each entry records the same fields as a top-level trace, plus the action `index`, `type`, and `durationMs`.
+
+```json
+{
+  "strategy": "batch",
+  "variant": "stealth",
+  "stealthCompatible": true,
+  "actionCount": 3,
+  "completedActionCount": 3,
+  "actions": [
+    {
+      "index": 1,
+      "type": "click",
+      "strategy": "ax_press",
+      "durationMs": 45,
+      "axAttempted": true,
+      "axSucceeded": true,
+      "stealthCompatible": true
+    },
+    {
+      "index": 2,
+      "type": "set_text",
+      "strategy": "ax_set_value",
+      "durationMs": 12,
+      "axAttempted": true,
+      "axSucceeded": true,
+      "stealthCompatible": true
+    },
+    {
+      "index": 3,
+      "type": "keypress",
+      "strategy": "ax_action",
+      "durationMs": 18,
+      "axAttempted": true,
+      "axSucceeded": true,
+      "stealthCompatible": true
+    }
+  ]
+}
+```
+
+The top-level `variant` for a batch is `"stealth"` only if every action in the batch used the stealth variant.
+
+## Strict AX mode
+
+Strict AX mode forces `runtimeMode` to `"stealth"` and blocks any action that cannot be completed through AX-only paths. Specifically:
+
+- Raw pointer events are blocked
+- Raw keyboard events are blocked
+- Foreground focus fallbacks are blocked
+- Cursor movement is blocked
+- Browser window bootstrap that requires AppleScript activation is blocked
+
+When strict AX mode is active and an AX path fails, the tool throws an error rather than falling back:
+
+```text
+AX click/focus could not be completed at (320,180). Stealth/strict AX mode is enabled,
+so non-AX, foreground-focus, and cursor fallbacks are blocked.
+```
+
+See [Strict AX mode](/guides/strict-ax-mode) for how to enable it and which tools are affected.
+
+## Reading execution metadata in practice
+
+Use `stealthCompatible` to audit whether a workflow could run in the background. Use `fallbackUsed` to understand when the bridge had to degrade to a non-AX path. When `fallbackUsed` is `true`, an image is also attached to the result so you can visually confirm the state.
+
+```json
+{
+  "strategy": "coordinate_event_click",
+  "runtimeMode": "default",
+  "variant": "default",
+  "stealthCompatible": false,
+  "axAttempted": true,
+  "axSucceeded": false,
+  "fallbackUsed": true,
+  "nonStealthReason": "coordinate_mouse_click_requires_pointer_event"
+}
+```

@@ -1,0 +1,110 @@
+---
+title: "Configure pi-computer-use: browser and stealth options"
+description: "Set browser_use and stealth_mode via config files or environment variables. Project-local config overrides global; env vars override both."
+---
+
+`pi-computer-use` exposes two configuration options: whether to allow browser control, and whether to restrict all actions to background-safe AX paths. Both can be set through config files or environment variables.
+
+## Config file locations
+
+| Scope | Path |
+|---|---|
+| Global | `~/.pi/agent/extensions/pi-computer-use.json` |
+| Project-local | `.pi/computer-use.json` (relative to the current working directory) |
+
+Project-local config overrides the global config. Environment variables override both files.
+
+<Note>
+  Run `/computer-use` in Pi to see the effective config and which file or environment variable each value came from.
+</Note>
+
+## Options
+
+<ParamField body="browser_use" type="boolean" default="true">
+  Controls whether `pi-computer-use` is allowed to screenshot or interact with browser windows.
+
+  When `false`, any tool call targeting a known browser app (Safari, Chrome, Arc, Brave, Edge, Vivaldi, Helium, Firefox, Chromium) is refused immediately.
+
+  Set to `false` when your project should not touch browser windows at all.
+</ParamField>
+
+<ParamField body="stealth_mode" type="boolean" default="false">
+  Controls whether all actions must use background-safe Accessibility paths.
+
+  When `true`, raw pointer events, raw keyboard events, foreground focus fallbacks, cursor takeover, and non-AX browser window bootstrap are all blocked. Only AX-based actions succeed.
+
+  This mode is also referred to as strict AX mode. See [Strict AX mode](/guides/strict-ax-mode) for details on what is allowed and what is blocked.
+</ParamField>
+
+## Example config files
+
+<CodeGroup>
+
+```json Normal interactive use
+{
+  "browser_use": true,
+  "stealth_mode": false
+}
+```
+
+```json Background-safe operation
+{
+  "browser_use": true,
+  "stealth_mode": true
+}
+```
+
+```json Browser control disabled
+{
+  "browser_use": false,
+  "stealth_mode": false
+}
+```
+
+</CodeGroup>
+
+## Environment variable overrides
+
+Environment variables override both config files. They are read at startup and apply for the lifetime of the Pi session.
+
+| Variable | Effect |
+|---|---|
+| `PI_COMPUTER_USE_BROWSER_USE=0` | Disable browser control |
+| `PI_COMPUTER_USE_BROWSER_USE=1` | Enable browser control |
+| `PI_COMPUTER_USE_STEALTH_MODE=0` | Disable stealth mode |
+| `PI_COMPUTER_USE_STEALTH_MODE=1` | Enable stealth mode |
+| `PI_COMPUTER_USE_STEALTH=1` | Force stealth mode on |
+| `PI_COMPUTER_USE_STRICT_AX=1` | Force stealth mode on |
+
+`PI_COMPUTER_USE_STEALTH=1` and `PI_COMPUTER_USE_STRICT_AX=1` are aliases for enabling stealth mode. They cannot disable it — use `PI_COMPUTER_USE_STEALTH_MODE=0` to explicitly turn stealth mode off.
+
+```bash
+# Run with browser control disabled for this session
+PI_COMPUTER_USE_BROWSER_USE=0 pi run ...
+
+# Run in strict AX / stealth mode
+PI_COMPUTER_USE_STRICT_AX=1 pi run ...
+```
+
+## Checking the effective config
+
+Run the `/computer-use` Pi slash command to print the current effective config, along with the source (global file, project-local file, or environment variable) for each value:
+
+```text
+/computer-use
+```
+
+This is useful when debugging unexpected behavior — for example, when an environment variable is silently overriding a file setting.
+
+## Recommended defaults
+
+| Use case | `browser_use` | `stealth_mode` |
+|---|---|---|
+| Normal interactive automation | `true` | `false` |
+| Background-safe / non-intrusive | `true` | `true` |
+| No browser control allowed | `false` | `false` |
+| Background-safe, no browser | `false` | `true` |
+
+<Tip>
+  In strict AX mode (`stealth_mode: true`), open any browser window you want to control before starting the agent session. The bridge cannot bootstrap a new browser window in this mode — see [Browser automation](/guides/browser-workflows) for details.
+</Tip>

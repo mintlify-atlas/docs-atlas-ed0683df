@@ -1,0 +1,135 @@
+---
+title: "screenshot — capture and select a macOS window"
+description: "Capture the current controlled macOS window and return semantic AX targets. An image is included only when AX coverage is too weak to operate without it."
+---
+
+`screenshot` selects the controlled window and returns the latest semantic state. Call it first before any action tool — it establishes which window subsequent tools operate on and populates the AX target refs you can pass to `click`, `set_text`, `scroll`, and others.
+
+## Parameters
+
+<ParamField body="app" type="string">
+  Optional app name to target, e.g. `"Safari"` or `"TextEdit"`. Case-insensitive partial match. If omitted and no window is currently controlled, the frontmost window is selected.
+</ParamField>
+
+<ParamField body="windowTitle" type="string">
+  Optional window title filter. Matched case-insensitively. Use together with `app` when an app has multiple windows open.
+</ParamField>
+
+## What it returns
+
+<ResponseField name="target" type="object" required>
+  The currently controlled window.
+  <Expandable title="properties">
+    <ResponseField name="app" type="string" required>
+      The display name of the controlled application, e.g. `"Safari"`.
+    </ResponseField>
+    <ResponseField name="bundleId" type="string">
+      The macOS bundle identifier, e.g. `"com.apple.Safari"`. May be absent for some apps.
+    </ResponseField>
+    <ResponseField name="pid" type="number" required>
+      The Unix process ID of the controlled application.
+    </ResponseField>
+    <ResponseField name="windowTitle" type="string" required>
+      The title of the selected window, or `"(untitled)"` if none.
+    </ResponseField>
+    <ResponseField name="windowId" type="number" required>
+      The macOS window ID. Used internally to track the same window across screenshots.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="capture" type="object" required>
+  Metadata about the latest screenshot capture.
+  <Expandable title="properties">
+    <ResponseField name="captureId" type="string" required>
+      Unique ID for this capture. Pass to action tools as `captureId` to guard against stale coordinates.
+    </ResponseField>
+    <ResponseField name="width" type="number" required>
+      Screenshot width in logical pixels.
+    </ResponseField>
+    <ResponseField name="height" type="number" required>
+      Screenshot height in logical pixels.
+    </ResponseField>
+    <ResponseField name="scaleFactor" type="number" required>
+      Retina scale factor, e.g. `2` on a standard Retina display.
+    </ResponseField>
+    <ResponseField name="timestamp" type="number" required>
+      Unix timestamp in milliseconds when the capture was taken.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="axTargets" type="object[]">
+  Semantic AX targets extracted from the window's Accessibility tree. Each entry has a short ref like `@e1` that you can pass directly to action tools.
+  <Expandable title="properties">
+    <ResponseField name="ref" type="string" required>
+      Short identifier for this target, e.g. `@e1`. Local to the latest semantic state.
+    </ResponseField>
+    <ResponseField name="role" type="string" required>
+      AX role, e.g. `"AXButton"`, `"AXTextField"`, `"AXLink"`.
+    </ResponseField>
+    <ResponseField name="title" type="string">
+      Human-readable label for the element.
+    </ResponseField>
+    <ResponseField name="value" type="string">
+      Current value of the element, e.g. the text in an input field.
+    </ResponseField>
+    <ResponseField name="canPress" type="boolean">
+      Whether the target accepts `AXPress` (clickable).
+    </ResponseField>
+    <ResponseField name="canSetValue" type="boolean">
+      Whether the target accepts AX value replacement via `set_text`.
+    </ResponseField>
+    <ResponseField name="canFocus" type="boolean">
+      Whether the target can receive keyboard focus.
+    </ResponseField>
+    <ResponseField name="canScroll" type="boolean">
+      Whether the target is a scrollable container.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="execution" type="object" required>
+  Metadata about how the screenshot was executed, including strategy, AX attempt details, and strict-mode compatibility.
+</ResponseField>
+
+<ResponseField name="image" type="image">
+  Attached only when AX coverage is too weak to operate reliably — for example when no AX targets are found, targets are sparse or unlabeled, or a fallback path was used. When present, use the image for visual orientation and coordinate-based targeting.
+</ResponseField>
+
+## Usage examples
+
+### No arguments — use the current or frontmost window
+
+```ts
+screenshot()
+```
+
+Reuses the current controlled window if one is set. Otherwise selects the frontmost macOS window. Use this to refresh state after an action.
+
+### Target an app by name
+
+```ts
+screenshot({ app: "Safari" })
+```
+
+Selects a window in the Safari app. For browsers, `pi-computer-use` tries to open or reuse an isolated browser window rather than the user's active tab.
+
+### Target a specific window by title
+
+```ts
+screenshot({ app: "TextEdit", windowTitle: "Untitled" })
+```
+
+Switches the controlled window to the TextEdit window whose title contains `"Untitled"`. Use `windowTitle` when an app has multiple windows open.
+
+## Behavior notes
+
+<Note>
+  Always call `screenshot` before any action tool. Action tools operate on the window selected by the most recent `screenshot` call. Calling an action before any `screenshot` results in an error: "No current controlled window."
+</Note>
+
+- When `app` and `windowTitle` are both omitted and a window is already controlled, `screenshot` refreshes state for that same window.
+- Calling `screenshot` with a different `app` or `windowTitle` switches the controlled window for all subsequent action calls.
+- AX refs returned by `screenshot` are valid only for the latest semantic state. If the UI changes between calls, refs may become stale. The bridge attempts to reacquire stale refs by role, label, and position before failing.
+- An image is attached only when needed for fallback recovery. Prefer AX refs over coordinates when targets are available.

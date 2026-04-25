@@ -1,0 +1,148 @@
+---
+title: "AX targets: semantic GUI element refs in pi-computer-use"
+description: "Short refs like @e1 map to macOS AX elements with capabilities like canPress and canSetValue. Covers ref format, index assignment, and stale-ref recovery."
+---
+
+AX targets are references to macOS Accessibility (AX) elements surfaced in every tool result. Instead of requiring pixel coordinates, pi-computer-use assigns short identifiers like `@e1` and `@e2` to the most relevant interactive elements in the current window. You pass these refs to tools like `click`, `scroll`, and `set_text` to interact with UI controls directly through the AX API.
+
+## What an AX target is
+
+Every AX target comes from the macOS Accessibility framework. When pi-computer-use takes a screenshot, it queries the controlled window for its AX element tree and filters it to the elements most likely to be useful. Each element becomes an `AxTarget` with the following shape:
+
+```ts
+interface AxTarget {
+  ref: string;          // short ref, e.g. "@e1"
+  elementRef: string;   // internal handle to the live AX element
+  role: string;         // AX role, e.g. "AXButton", "AXTextField"
+  subrole: string;      // AX subrole, e.g. "AXDefaultButton"
+  title: string;        // visible label
+  description: string;  // AX description
+  value: string;        // current AX value
+  actions: string[];    // raw AX action names, e.g. ["AXPress"]
+  isTextInput: boolean;
+  canSetValue: boolean;
+  canFocus: boolean;
+  canPress: boolean;
+  canScroll: boolean;
+  canIncrement: boolean;
+  canDecrement: boolean;
+  x: number;            // window-relative x center
+  y: number;            // window-relative y center
+}
+```
+
+## Ref format
+
+Refs are assigned by index in order of their position in the filtered AX list for the latest screenshot. The first element gets `@e1`, the second `@e2`, and so on.
+
+```text
+@e1 AXButton "Submit" [press,focus]
+@e2 AXTextField "Search" [setValue,focus]
+@e3 AXScrollArea "(unlabeled)" [scroll]
+```
+
+This is the exact format produced by `formatAxTargetLabel` in `src/bridge.ts`:
+
+```ts
+function formatAxTargetLabel(target: AxTarget): string {
+  const label = target.title || target.description || target.value || "(unlabeled)";
+  const capabilities = [
+    target.canSetValue ? "setValue" : undefined,
+    target.canPress    ? "press"    : undefined,
+    target.canFocus    ? "focus"    : undefined,
+    target.canScroll   ? "scroll"   : undefined,
+    target.canIncrement || target.canDecrement ? "adjust" : undefined,
+  ].filter(Boolean);
+  return `${target.ref} ${target.role}${target.subrole ? `/${target.subrole}` : ""} ${JSON.stringify(label)}${capabilities.length ? ` [${capabilities.join(",")}]` : ""}`;
+}
+```
+
+The label prefers `title`, then `description`, then `value`. If none are set, it falls back to `"(unlabeled)"`.
+
+## Capability flags
+
+Each AX target declares what operations it supports. Tools use these flags to decide whether to attempt an AX path or fall back to a raw event.
+
+| Capability      | Meaning                                                   | Used by          |
+|-----------------|-----------------------------------------------------------|------------------|
+| `canSetValue`   | AX value can be replaced directly                         | `set_text`       |
+| `canPress`      | Element supports the AX press action                      | `click`          |
+| `canFocus`      | Element can receive AX focus                              | `click`, `set_text` |
+| `canScroll`     | Element is a scrollable AX container                      | `scroll`         |
+| `canIncrement`  | Element supports the AX increment action                  | `drag`           |
+| `canDecrement`  | Element supports the AX decrement action                  | `drag`           |
+
+The `adjust` label in tool output means `canIncrement` or `canDecrement` (or both) is `true`.
+
+## How refs are assigned
+
+`parseAxTargets` in `src/bridge.ts` maps raw AX data from the native helper to `AxTarget` objects. Refs are assigned by array index, starting at `@e1`:
+
+```ts
+return {
+  ref: `@e${index + 1}`,
+  // ...
+};
+```
+
+Refs are scoped to the latest screenshot. After a new `screenshot`, `click`, or any action that triggers a capture, the list resets. A ref from a previous capture may point to a different element or no element at all.
+
+## Stale ref recovery
+
+If you use a ref that has become invalid — for example, because the window re-rendered between the screenshot and your action — the bridge tries to reacquire the element automatically. It queries the live AX tree, then narrows candidates by:
+
+1. Matching `role`
+2. Matching normalized label (`title`, `description`, or `value`)
+3. Matching capability flags (`canSetValue`, `canPress`, `canScroll`, `canIncrement`, `canDecrement`)
+4. Selecting the candidate closest to the stale element's `(x, y)` position
+
+If recovery succeeds, the action proceeds with the reacquired element. If it fails, the tool throws an error and tells you to call `screenshot` again.
+
+<Note>
+Stale ref recovery is a best-effort fallback. For reliable results, always use refs from the most recent capture.
+</Note>
+
+## Refs vs coordinates
+
+Use AX refs whenever a matching target is available. Use coordinates only when no suitable AX target exists.
+
+| Situation                          | Recommended approach               |
+|------------------------------------|------------------------------------|
+| Target has a ref in the latest state | `click({ ref: "@e1" })`           |
+| Target has `canSetValue`           | `set_text({ ref: "@e2", text })` |
+| Target has `canScroll`             | `scroll({ ref: "@e3", scrollY })` |
+| No matching ref available          | `click({ x, y, captureId })`      |
+
+AX ref actions operate through the Accessibility API, which means they work without moving the pointer or requiring foreground focus. Coordinate actions may fall back to raw pointer events, which require the controlled window to be in the foreground.
+
+## Code examples
+
+Click a button by ref:
+
+```ts
+click({ ref: "@e1" })
+```
+
+Replace text in a field:
+
+```ts
+set_text({ ref: "@e2", text: "https://example.com" })
+```
+
+Scroll a scrollable container:
+
+```ts
+scroll({ ref: "@e3", scrollY: 600 })
+```
+
+Adjust a slider or stepper using a drag path (AX increment/decrement):
+
+```ts
+drag({ ref: "@e4", path: [{ x: 100, y: 200 }, { x: 140, y: 200 }] })
+```
+
+Use coordinates when there is no matching ref:
+
+```ts
+click({ x: 320, y: 180, captureId: "abc123" })
+```

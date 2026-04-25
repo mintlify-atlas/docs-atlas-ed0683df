@@ -1,0 +1,99 @@
+---
+title: "keypress — send keyboard input in pi-computer-use"
+description: "Press individual keys, navigate with arrow keys, submit forms with Enter, and trigger shortcuts like Command+L using the keypress tool."
+---
+
+`keypress` sends keyboard input to the current controlled window. Use it for form submission, navigation keys, text deletion, and keyboard shortcuts. For literal text insertion, use `type_text` instead.
+
+## Parameters
+
+<ParamField body="keys" type="string[]" required>
+  One or more key names or chord strings to press. Must contain at least one item.
+
+  - A single string like `"Enter"` presses that key.
+  - A chord string like `"Command+L"` presses the modifier and key together.
+  - An array of multiple strings like `["Tab", "Enter"]` presses each key in sequence.
+  - An array of bare modifiers like `["Command", "L"]` is treated as a single chord — the whole call is one chord.
+</ParamField>
+
+## Common key names
+
+| Key | String |
+|-----|--------|
+| Enter / Return | `"Enter"` |
+| Escape | `"Escape"` |
+| Tab | `"Tab"` |
+| Backspace / Delete | `"Backspace"` |
+| Arrow up | `"ArrowUp"` |
+| Arrow down | `"ArrowDown"` |
+| Arrow left | `"ArrowLeft"` |
+| Arrow right | `"ArrowRight"` |
+| Space | `"Space"` |
+
+## Shortcut chord strings
+
+Use `"Modifier+Key"` notation for keyboard shortcuts. The modifier and key are pressed simultaneously.
+
+| Shortcut | String |
+|----------|--------|
+| Open location bar | `"Command+L"` |
+| Copy | `"Command+C"` |
+| Paste | `"Command+V"` |
+| Undo | `"Command+Z"` |
+| Select all | `"Command+A"` |
+| New window | `"Command+N"` |
+
+## Examples
+
+### Submit a form
+
+```ts
+keypress({ keys: ["Enter"] })
+```
+
+### Open the browser address bar
+
+```ts
+keypress({ keys: ["Command+L"] })
+```
+
+### Navigate through fields and submit
+
+```ts
+keypress({ keys: ["Tab", "Enter"] })
+```
+
+Tab and Enter are pressed in sequence — Tab first, then Enter.
+
+### Navigate a list with arrow keys
+
+```ts
+keypress({ keys: ["ArrowDown"] })
+keypress({ keys: ["ArrowDown"] })
+keypress({ keys: ["Enter"] })
+```
+
+### Chord followed by another key
+
+```ts
+keypress({ keys: ["Command+L", "Enter"] })
+```
+
+`"Command+L"` is pressed as a chord, then `"Enter"` is pressed separately as the next key in the sequence.
+
+<Note>
+  For a shortcut chord, use `"Command+L"` (one string) rather than `["Command", "L"]` (an array). An array of bare modifier names is treated as a single simultaneous chord for the whole call. Use chord strings in arrays when you need a shortcut followed by another key.
+</Note>
+
+## When to use keypress vs type_text
+
+| Task | Tool |
+|------|------|
+| Press Enter to submit | `keypress` |
+| Press Tab to move focus | `keypress` |
+| Press Escape to dismiss | `keypress` |
+| Trigger a keyboard shortcut | `keypress` |
+| Navigate with arrow keys | `keypress` |
+| Delete characters | `keypress` with `"Backspace"` |
+| Insert text at the cursor | `type_text` |
+| Replace a field value | `set_text` |

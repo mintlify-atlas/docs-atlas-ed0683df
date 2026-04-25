@@ -1,0 +1,205 @@
+---
+title: "click, double_click, scroll, drag, and move_mouse tools"
+description: "Full parameter reference for click, double_click, move_mouse, drag, and scroll — the five pointer tools for interacting with macOS windows in pi-computer-use."
+---
+
+`pi-computer-use` provides five pointer tools for interacting with the controlled window: `click`, `double_click`, `move_mouse`, `drag`, and `scroll`. Each tool operates on window-relative screenshot pixels from the latest `screenshot` call, or on an AX target ref when one is available.
+
+<Tip>
+  Prefer `ref` over coordinates whenever AX targets are present in the latest semantic state. Ref-based actions use Accessibility APIs directly, which are more reliable and background-safe than coordinate-based pointer events.
+</Tip>
+
+---
+
+## click
+
+Activate a UI element by AX ref or window-relative coordinates. This is the primary way to press buttons, follow links, and focus input fields.
+
+### Parameters
+
+<ParamField body="ref" type="string">
+  AX target ref from the latest screenshot, e.g. `@e1`. Preferred over coordinates when a matching target is available.
+</ParamField>
+
+<ParamField body="x" type="number">
+  X coordinate in screenshot pixels, window-relative. Required when `ref` is not provided.
+</ParamField>
+
+<ParamField body="y" type="number">
+  Y coordinate in screenshot pixels, window-relative. Required when `ref` is not provided.
+</ParamField>
+
+<ParamField body="button" type="string" default="left">
+  Mouse button to use. One of `"left"`, `"right"`, or `"middle"`.
+</ParamField>
+
+<ParamField body="clickCount" type="number" default="1">
+  Number of clicks. Clamped to 1–3.
+</ParamField>
+
+<ParamField body="captureId" type="string">
+  Optional capture ID from the latest screenshot. When provided, the tool rejects coordinates that were derived from an older capture, preventing stale-coordinate errors.
+</ParamField>
+
+### Examples
+
+```ts
+// Click by AX ref
+click({ ref: "@e1" })
+
+// Right-click at coordinates with captureId guard
+click({ x: 320, y: 180, button: "right", captureId: "..." })
+
+// Focus a text field by ref
+click({ ref: "@e3" })
+```
+
+---
+
+## double_click
+
+Double-click a UI element by AX ref or coordinates. Use for opening files, activating rows, or any control that explicitly requires a double-click.
+
+### Parameters
+
+<ParamField body="ref" type="string">
+  AX target ref from the latest screenshot, e.g. `@e1`.
+</ParamField>
+
+<ParamField body="x" type="number">
+  X coordinate in screenshot pixels, window-relative.
+</ParamField>
+
+<ParamField body="y" type="number">
+  Y coordinate in screenshot pixels, window-relative.
+</ParamField>
+
+<ParamField body="button" type="string" default="left">
+  Mouse button to use. One of `"left"`, `"right"`, or `"middle"`.
+</ParamField>
+
+<ParamField body="captureId" type="string">
+  Optional capture ID for stale-coordinate validation.
+</ParamField>
+
+### Examples
+
+```ts
+// Double-click to open a file
+double_click({ ref: "@e4" })
+
+// Double-click at specific coordinates
+double_click({ x: 240, y: 320, captureId: "..." })
+```
+
+---
+
+## move_mouse
+
+Move the mouse cursor to window-relative coordinates without clicking. Use this only when hover state matters — for example, to reveal a tooltip, expand a dropdown on hover, or trigger a hover-dependent animation.
+
+<Note>
+  Prefer `ref`-based click and scroll for normal UI activation. `move_mouse` requires coordinates and always uses raw pointer events, which are blocked in strict AX mode.
+</Note>
+
+### Parameters
+
+<ParamField body="x" type="number" required>
+  X coordinate in screenshot pixels, window-relative.
+</ParamField>
+
+<ParamField body="y" type="number" required>
+  Y coordinate in screenshot pixels, window-relative.
+</ParamField>
+
+<ParamField body="captureId" type="string">
+  Optional capture ID for stale-coordinate validation.
+</ParamField>
+
+### Example
+
+```ts
+// Hover to reveal a tooltip
+move_mouse({ x: 512, y: 200, captureId: "..." })
+```
+
+---
+
+## drag
+
+Drag along a path of window-relative coordinates, or adjust an AX adjustable element by ref. Use for sliders, resizing handles, selection, and drag-and-drop.
+
+### Parameters
+
+<ParamField body="path" type="object[]">
+  Array of at least two `{ x, y }` points describing the drag path in screenshot pixels, window-relative. Each point may also be a `[x, y]` tuple.
+</ParamField>
+
+<ParamField body="ref" type="string">
+  Optional AX adjustable target ref from the latest screenshot. Use when the element supports AX increment/decrement.
+</ParamField>
+
+<ParamField body="captureId" type="string">
+  Optional capture ID for stale-coordinate validation.
+</ParamField>
+
+### Examples
+
+```ts
+// Drag a slider from left to right
+drag({
+  path: [
+    { x: 100, y: 300 },
+    { x: 400, y: 300 }
+  ],
+  captureId: "..."
+})
+
+// Adjust an AX adjustable element
+drag({ ref: "@e5" })
+```
+
+---
+
+## scroll
+
+Scroll at window-relative coordinates or at an AX scroll target ref. Use positive `scrollY` to scroll down and negative `scrollY` to scroll up.
+
+### Parameters
+
+<ParamField body="ref" type="string">
+  AX scroll target ref from the latest screenshot, e.g. `@e3`. Preferred over coordinates.
+</ParamField>
+
+<ParamField body="x" type="number">
+  X coordinate in screenshot pixels, window-relative. Used when `ref` is not provided.
+</ParamField>
+
+<ParamField body="y" type="number">
+  Y coordinate in screenshot pixels, window-relative. Used when `ref` is not provided.
+</ParamField>
+
+<ParamField body="scrollX" type="number">
+  Horizontal scroll delta in pixels. Positive scrolls right, negative scrolls left.
+</ParamField>
+
+<ParamField body="scrollY" type="number">
+  Vertical scroll delta in pixels. Positive scrolls down, negative scrolls up.
+</ParamField>
+
+<ParamField body="captureId" type="string">
+  Optional capture ID for stale-coordinate validation.
+</ParamField>
+
+### Examples
+
+```ts
+// Scroll down in a list by AX ref
+scroll({ ref: "@e3", scrollY: 600 })
+
+// Scroll up by coordinates
+scroll({ x: 400, y: 300, scrollY: -400, captureId: "..." })
+
+// Horizontal scroll
+scroll({ ref: "@e6", scrollX: 200 })
+```

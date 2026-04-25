@@ -1,0 +1,63 @@
+---
+title: "pi-computer-use: AX-first macOS GUI control for Pi"
+description: "pi-computer-use gives Pi agents semantic macOS GUI control, preferring AX targets like @e1 over raw coordinates and attaching screenshots only when needed."
+---
+
+`pi-computer-use` is a Pi extension that gives Pi agents codex-style computer use on macOS. It prefers Accessibility (AX) targets such as `@e1` over raw screenshot coordinates, returns rich semantic state after every action, and attaches screenshots only when AX coverage is too weak for reliable operation.
+
+The extension is built from three coordinated layers: a Pi extension that registers public tools and the `/computer-use` command, a TypeScript bridge that manages the controlled window, capture IDs, AX refs, fallback policy, batching, and execution metadata, and a native Swift helper that talks directly to macOS Accessibility, ScreenCaptureKit, AppKit, and CoreGraphics.
+
+<Note>
+  pi-computer-use requires macOS 15 or later and grants permissions to `~/.pi/agent/helpers/pi-computer-use/bridge` on first run.
+</Note>
+
+## Key features
+
+<CardGroup cols={2}>
+  <Card title="AX-first targeting" icon="crosshairs">
+    Prefers semantic AX refs like `@e1` over pixel coordinates. Falls back to screenshots only when AX coverage is too weak.
+  </Card>
+  <Card title="Semantic state after every action" icon="eye">
+    Every tool result includes the target window, capture metadata, AX targets, and execution strategy — so Pi always knows what happened.
+  </Card>
+  <Card title="Batched actions" icon="layer-group">
+    `computer_actions` sends one to twenty actions in a single call and returns one post-action state update with per-action execution metadata.
+  </Card>
+  <Card title="Strict AX mode" icon="shield">
+    Background-safe operation that blocks raw pointer events, raw keyboard events, focus takeover, and cursor movement when enabled.
+  </Card>
+  <Card title="Execution metadata" icon="chart-bar">
+    Reports `stealth` for background-safe AX paths and `default` for focus or raw-event fallbacks, giving full observability into each action.
+  </Card>
+  <Card title="Browser-aware targeting" icon="browser">
+    Prefers isolated browser windows where appropriate, and supports AX-first address-field navigation for Safari and Chromium-family browsers.
+  </Card>
+</CardGroup>
+
+## Architecture overview
+
+`pi-computer-use` has three pieces that work together:
+
+1. **Pi extension** (`extensions/computer-use.ts`) — registers the public tools (`screenshot`, `click`, `set_text`, `keypress`, `computer_actions`, and more) and the `/computer-use` config command.
+2. **TypeScript bridge** (`src/bridge.ts`) — manages the current controlled window, capture IDs, AX ref resolution, fallback policy, batching, and execution metadata.
+3. **Native Swift helper** (`native/macos/bridge.swift`) — the binary at `~/.pi/agent/helpers/pi-computer-use/bridge` that calls macOS Accessibility, ScreenCaptureKit, AppKit, and CoreGraphics directly.
+
+The result is semantic-first GUI control: Pi sees useful AX targets first, falls back to screenshots only when needed, and reports whether each action stayed background-safe.
+
+<Tip>
+  Run `/computer-use` inside a Pi session to inspect the effective configuration and all active config sources.
+</Tip>
+
+## Next steps
+
+<CardGroup cols={3}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Install, grant permissions, and run your first screenshot and AX action in minutes.
+  </Card>
+  <Card title="Installation" icon="download" href="/installation">
+    Full installation options, version pinning, permissions setup, and removal instructions.
+  </Card>
+  <Card title="Tool reference" icon="wrench" href="/tools/screenshot">
+    Complete reference for every tool: `screenshot`, `click`, `set_text`, `keypress`, `computer_actions`, and more.
+  </Card>
+</CardGroup>

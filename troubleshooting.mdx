@@ -1,0 +1,116 @@
+---
+title: "Troubleshoot common pi-computer-use issues on macOS"
+description: "Resolve common pi-computer-use issues: missing helper binary, denied macOS permissions, refused browser windows, stale AX refs, and failed screenshots."
+---
+
+This page covers the most common failure modes in `pi-computer-use` and the steps to resolve them. Find the issue that matches your symptom and follow the steps in that section.
+
+<AccordionGroup>
+  <Accordion title="Helper is missing or not executable">
+    Reinstall the helper from the package:
+
+    ```bash
+    node scripts/setup-helper.mjs --runtime
+    ```
+
+    Or build it locally and write it directly to the installed path:
+
+    ```bash
+    node scripts/build-native.mjs --output ~/.pi/agent/helpers/pi-computer-use/bridge
+    ```
+
+    Confirm the helper exists at:
+
+    ```text
+    ~/.pi/agent/helpers/pi-computer-use/bridge
+    ```
+  </Accordion>
+
+  <Accordion title="macOS permissions still fail after granting access">
+    Both **Accessibility** and **Screen Recording** must be granted to the helper binary at:
+
+    ```text
+    ~/.pi/agent/helpers/pi-computer-use/bridge
+    ```
+
+    If macOS still denies access after granting permissions:
+
+    1. Remove the helper from the permission list in System Settings.
+    2. Add it again.
+    3. Restart Pi.
+    4. Retry the `screenshot` tool call.
+
+    <Info>
+      Both Accessibility and Screen Recording are required. Granting only one is not sufficient.
+    </Info>
+  </Accordion>
+
+  <Accordion title="Non-interactive setup fails">
+    Permission setup requires an interactive Pi session because macOS permission panes are user-controlled and cannot be automated.
+
+    Start Pi interactively, grant both Accessibility and Screen Recording permissions when prompted, then retry your non-interactive workflow.
+  </Accordion>
+
+  <Accordion title="Browser windows are refused">
+    Check the effective config by navigating to `/computer-use` in Pi.
+
+    If `browser_use` is disabled, enable it in your config file:
+
+    ```text
+    ~/.pi/agent/extensions/pi-computer-use.json
+    ```
+
+    or
+
+    ```text
+    .pi/computer-use.json
+    ```
+
+    Example config:
+
+    ```json
+    {
+      "browser_use": true
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="Strict AX mode blocks an action">
+    Strict AX mode blocks raw pointer events, raw keyboard events, foreground focus fallbacks, cursor takeover, and non-AX browser bootstrap.
+
+    To work around a blocked action:
+
+    - Use AX refs from the latest `screenshot` call instead of raw coordinates or key events.
+    - Open a dedicated browser window manually before running the workflow.
+    - Disable strict AX mode if your workflow requires raw event fallback.
+  </Accordion>
+
+  <Accordion title="Coordinates are rejected as stale">
+    Coordinates are only valid for the screenshot state they were captured from. If coordinates are rejected, the screenshot state has changed since you captured them.
+
+    Call `screenshot` again and retry the action with the new `captureId`.
+  </Accordion>
+
+  <Accordion title="AX ref is missing or stale">
+    AX refs are scoped to the latest semantic state returned by `screenshot`. If a ref is missing or stale, call `screenshot` or `wait` to refresh the target list, then use the updated ref.
+
+    <Note>
+      The bridge attempts automatic stale-ref recovery for compatible role, label, capability, and position matches, but not every stale ref can be safely recovered.
+    </Note>
+  </Accordion>
+
+  <Accordion title="Screenshot or window capture fails">
+    Confirm all of the following:
+
+    - **Screen Recording** is granted to the helper.
+    - The target app has an open, controllable window.
+    - The window was not closed or hidden between the `screenshot` call and the action.
+    - You are running on macOS.
+
+    If the target window is ambiguous, pass both `app` and `windowTitle` to `screenshot`:
+
+    ```ts
+    screenshot({ app: "TextEdit", windowTitle: "Untitled" })
+    ```
+  </Accordion>
+</AccordionGroup>

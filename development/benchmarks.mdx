@@ -1,0 +1,118 @@
+---
+title: "Run the QA benchmark harness for pi-computer-use"
+description: "Run the QA benchmark harness to measure AX efficacy, efficiency, and latency before and after changes. Includes regression tolerances and comparison workflow."
+---
+
+The benchmark harness in `benchmarks/qa.ts` is the official gate for changes that affect semantic targeting, fallback policy, AX execution, browser handling, or native helper behavior. Run it before and after your change, compare results, and include the output in your pull request.
+
+## Commands
+
+<CodeGroup>
+
+```bash Default (non-intrusive)
+npm run benchmark:qa
+```
+
+```bash Full (may open apps)
+npm run benchmark:qa:full
+```
+
+</CodeGroup>
+
+Both commands run `benchmarks/qa.ts` via `tsx`. The underlying calls are:
+
+| Command | Flags |
+| --- | --- |
+| `benchmark:qa` | `--allow-foreground-qa` |
+| `benchmark:qa:full` | `--allow-foreground-qa --allow-screen-takeover` |
+
+## Flags
+
+<AccordionGroup>
+  <Accordion title="--allow-foreground-qa">
+    Required for the QA benchmark to run. Allows the harness to interact with foreground windows using AX and screenshots. The benchmark stays non-intrusive by default — it will not open new apps or take over the screen.
+  </Accordion>
+
+  <Accordion title="--allow-screen-takeover">
+    Enables wider coverage by allowing the harness to open apps like `TextEdit`, `Reminders`, and available browsers. Use this flag when you need coverage beyond what is already running.
+  </Accordion>
+</AccordionGroup>
+
+## When to run benchmarks
+
+Run the benchmark before and after your change when you are modifying any of the following:
+
+- Semantic target ranking
+- Fallback policy
+- AX execution behavior
+- Browser handling
+- Native helper behavior
+- Permission or setup behavior
+
+<Note>
+  For documentation-only changes, running the benchmark is not required. Proofreading the changed markdown and checking any touched links is sufficient.
+</Note>
+
+## What the benchmark measures
+
+The harness answers four questions about the extension:
+
+<AccordionGroup>
+  <Accordion title="AX-only efficacy">
+    - **Navigation efficacy** — can `screenshot`/`wait` return semantic AX state without falling back to vision?
+    - **Targeting efficacy** — can `click(ref=@eN)` succeed through AX without fallback?
+  </Accordion>
+
+  <Accordion title="Overall efficiency">
+    Tracks the ratio of AX-only paths, vision-fallback paths, and AX execution paths across all test cases. `core*` metrics exclude frontier capability probes so experimental coverage does not hide regressions in the main user path.
+  </Accordion>
+
+  <Accordion title="Latency">
+    Reports average latency overall and broken down by navigation and targeting operations. Current goals (from `benchmarks/config.json`):
+
+    - `avgLatencyMs <= 7500`
+    - `avgTargetingLatencyMs <= 4000`
+  </Accordion>
+
+  <Accordion title="Coverage">
+    - Baseline and frontmost window
+    - Native apps: `TextEdit`, `Finder`, `Reminders`
+    - Browsers: `Safari`, `Chrome`, `Firefox`, `Helium`, and others when available
+    - Expanded `TextEdit` action surface: `set_text`, raw keyboard/pointer primitives, and `computer_actions`
+  </Accordion>
+</AccordionGroup>
+
+## Saving and comparing results
+
+Save a local baseline before making changes, then compare after:
+
+```bash
+npx -y tsx benchmarks/qa.ts \
+  --allow-foreground-qa \
+  --output benchmarks/results/baseline.local.json
+```
+
+After your change, run with `--baseline` to compare and fail on regression:
+
+```bash
+npx -y tsx benchmarks/qa.ts \
+  --allow-foreground-qa \
+  --baseline benchmarks/results/baseline.local.json \
+  --output benchmarks/results/current.local.json
+```
+
+Store benchmark artifacts under `benchmarks/results/`. The repository includes a `.gitkeep` there so the directory is always available.
+
+## Regression policy
+
+Regression tolerances are defined in `benchmarks/config.json`. When `--baseline` is provided, the benchmark compares current results against the baseline and exits non-zero if any configured metric regresses beyond tolerance.
+
+Current goals:
+
+- `coreAxOnlyRatio >= 0.8`
+- `avgLatencyMs <= 7500`
+- `avgTargetingLatencyMs <= 4000`
+
+<Warning>
+  Only claim improvement if the benchmark shows it. Do not report gains based on qualitative reasoning alone — include the benchmark output in your pull request so reviewers can verify the numbers.
+</Warning>

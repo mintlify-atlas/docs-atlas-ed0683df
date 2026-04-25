@@ -1,0 +1,92 @@
+---
+title: "Strict AX mode: run pi-computer-use in the background"
+description: "Restrict pi-computer-use to background-safe Accessibility paths. No cursor takeover, no raw events, no foreground focus required — AX-only execution."
+---
+
+Strict AX mode (also called stealth mode) restricts `pi-computer-use` to background-safe Accessibility paths. When enabled, every action must succeed through the macOS Accessibility API without moving the cursor, injecting raw keyboard events, or stealing foreground focus. Actions that cannot be completed this way are blocked immediately with an error.
+
+This makes strict AX mode suitable for automation running alongside an active user session — the user can keep working while the agent controls a separate window.
+
+## What strict AX mode allows
+
+When an AX target is available for the action, the following succeed in strict AX mode:
+
+- **AX press / focus** — pressing or activating a UI element by its AX ref
+- **AX value replacement** — `set_text` with a ref that exposes a settable value (`canSetValue`)
+- **AX scroll** — scrolling by AX ref
+- **AX increment / decrement** — adjusting slider and stepper controls via their AX `adjust` action
+- **Semantic key actions** — confirm, cancel, press, and similar keys that map to an AX action
+
+## What strict AX mode blocks
+
+The following are refused when strict AX mode is active:
+
+| Blocked action | Reason |
+|---|---|
+| Raw pointer events (click, move, drag by coordinate) | Requires cursor takeover |
+| Raw keyboard events | Not AX-only |
+| Foreground focus fallbacks | Steals window focus from the user |
+| Cursor takeover | Not background-safe |
+| Browser window bootstrap | AppleScript new-window open is not AX-only |
+
+When a blocked action is attempted, the bridge throws an error describing what was blocked and why.
+
+## How to enable
+
+<Tabs>
+  <Tab title="Config file">
+    Add `stealth_mode: true` to your config file:
+
+    ```json
+    {
+      "stealth_mode": true
+    }
+    ```
+
+    See [configuration](/guides/configuration) for file locations (global vs. project-local).
+  </Tab>
+  <Tab title="Environment variable">
+    Set any of these environment variables before starting Pi:
+
+    ```bash
+    PI_COMPUTER_USE_STEALTH_MODE=1
+    PI_COMPUTER_USE_STEALTH=1
+    PI_COMPUTER_USE_STRICT_AX=1
+    ```
+
+    All three force `stealth_mode` on. Environment variables override both global and project-local config files.
+  </Tab>
+</Tabs>
+
+## Execution metadata
+
+Every action result includes a `stealthCompatible` flag in its `execution` block. When `true`, the action was completed entirely through background-safe AX paths. When `false`, the action used a fallback that required foreground interaction.
+
+In strict AX mode the bridge blocks non-AX paths before they run, so you will see errors rather than `stealthCompatible: false` results. The flag is most useful when running in default mode to audit which actions are AX-capable without enforcing the restriction.
+
+For batched actions, each action in the result carries its own `stealthCompatible` flag. The overall batch result reports `stealthCompatible: true` only if every action in the batch used the stealth variant.
+
+## Settle times in strict AX mode
+
+Stealth-variant actions settle faster than their default counterparts because they do not wait for animations or foreground focus to stabilize.
+
+| Strategy | Stealth settle time | Default settle time |
+|---|---|---|
+| AX focus / AX set value | 80 ms | 280 ms |
+| AX action / AX scroll / browser open location | 120 ms | 280 ms |
+| AX press | 160 ms | 280 ms |
+| Batch (all-stealth) | 120 ms | 280 ms |
+
+## Tips
+
+<Tip>
+  If you need to automate a browser in strict AX mode, open the browser window yourself before starting the agent session. The bridge cannot bootstrap a new window in this mode. Once the window is open, call `screenshot({ app: "Safari" })` to select it.
+</Tip>
+
+<Tip>
+  Check the `stealthCompatible` flag on results when building workflows you intend to run in strict mode. Any action that returns `stealthCompatible: false` in default mode will fail when strict mode is enabled.
+</Tip>
+
+<Note>
+  Strict AX mode is also called **stealth mode** throughout the codebase and documentation. The terms are interchangeable — both refer to the `stealth_mode` config option.
+</Note>

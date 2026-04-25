@@ -1,0 +1,140 @@
+---
+title: "Set up a local development environment for pi-computer-use"
+description: "Set up a local environment to build, test, and contribute to pi-computer-use — covering native Swift helper builds, tests, and the PR workflow."
+---
+
+This guide walks through everything needed to develop `pi-computer-use` locally: installing dependencies, running checks, building the native helper, and following the pull request workflow.
+
+## Requirements
+
+Before you start, make sure you have:
+
+<CardGroup cols={2}>
+  <Card title="macOS" icon="display">
+    Required for native helper development and computer-use QA runs.
+  </Card>
+  <Card title="Node.js ≥ 20.6.0" icon="server">
+    The minimum runtime version required by the package.
+  </Card>
+  <Card title="Xcode command line tools" icon="hammer">
+    Required to compile the native Swift bridge helper.
+  </Card>
+  <Card title="Pi" icon="terminal">
+    Required for loading and testing the extension end-to-end.
+  </Card>
+</CardGroup>
+
+## Local setup
+
+<Steps>
+  <Step title="Install dependencies">
+    Run `npm install` from the repository root:
+
+    ```bash
+    npm install
+    ```
+  </Step>
+
+  <Step title="Run checks">
+    `npm test` runs TypeScript type checking and the tool schema validation together:
+
+    ```bash
+    npm test
+    ```
+  </Step>
+
+  <Step title="Load the local checkout in Pi">
+    Use `--no-extensions` so Pi does not load any other installed copy, then `-e .` to load this checkout:
+
+    ```bash
+    pi --no-extensions -e .
+    ```
+  </Step>
+</Steps>
+
+## Helper install path
+
+The runtime helper binary lives at:
+
+```text
+~/.pi/agent/helpers/pi-computer-use/bridge
+```
+
+The helper requires both **Accessibility** and **Screen Recording** permissions on macOS. If permissions are missing, start Pi interactively and let the extension guide you through the setup flow.
+
+## Helper builds
+
+<Steps>
+  <Step title="Build for the current architecture">
+    Builds the native helper for your current machine architecture and writes it into the repo's `prebuilt/` path:
+
+    ```bash
+    npm run build:native
+    ```
+  </Step>
+
+  <Step title="Build to the installed helper path">
+    Builds directly to the path Pi expects at runtime, so you can test helper changes without a manual copy step:
+
+    ```bash
+    node scripts/build-native.mjs --output ~/.pi/agent/helpers/pi-computer-use/bridge
+    ```
+  </Step>
+
+  <Step title="Build both release prebuilts">
+    Produces prebuilts for all supported architectures for release packaging:
+
+    ```bash
+    node scripts/build-native.mjs --arch all
+    ```
+  </Step>
+</Steps>
+
+### Release signing
+
+Local helper builds are ad-hoc codesigned by default. For release builds, sign with a Developer ID Application certificate:
+
+```bash
+node scripts/build-native.mjs --arch all \
+  --sign-identity "Developer ID Application: Your Team (TEAMID)" \
+  --hardened-runtime \
+  --timestamp
+```
+
+The default bundle ID is:
+
+```text
+com.injaneity.pi-computer-use.bridge
+```
+
+<Warning>
+  Keep the bundle ID stable across releases. macOS ties Accessibility and Screen Recording permissions to the signing identity, so changing it forces users to re-grant permissions.
+</Warning>
+
+## Pull request workflow
+
+<Steps>
+  <Step title="Open an issue first">
+    All pull requests must have an associated issue. Open one before you write any code.
+  </Step>
+
+  <Step title="Get alignment">
+    Use the issue thread to discuss the change and confirm it is approved before you start work.
+  </Step>
+
+  <Step title="Keep the change scoped">
+    Small, focused changes are easier to review and less likely to introduce regressions. Keep unrelated formatting and generated output out of the PR.
+  </Step>
+
+  <Step title="Include validation results">
+    For behavior changes, include benchmark output before and after your change. See [QA benchmarks](/development/benchmarks) for the full benchmark workflow.
+  </Step>
+
+  <Step title="Attach an AI transcript if applicable">
+    If AI tools helped produce the PR, attach the thread or transcript so reviewers can see the context that led to the proposed changes.
+  </Step>
+</Steps>
+
+<Note>
+  For documentation-only changes, proofreading the changed markdown and checking any touched links or commands is usually enough — running the full benchmark is not required.
+</Note>

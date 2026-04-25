@@ -1,0 +1,140 @@
+---
+title: "Install pi-computer-use: Pi, npm, and permissions"
+description: "Install pi-computer-use via Pi or npm, pin a release version, grant Accessibility and Screen Recording permissions, and remove when needed."
+---
+
+`pi-computer-use` runs on macOS 15 or later and requires Node.js 20.6.0 or higher. The package ships a prebuilt Swift helper binary that the installer copies to `~/.pi/agent/helpers/pi-computer-use/bridge`. Install through Pi for agent use, or through npm when integrating the bridge into your own tooling.
+
+<Info>
+  macOS 15+ is required because the native Swift helper uses ScreenCaptureKit APIs introduced in that release.
+</Info>
+
+## Install via Pi (recommended)
+
+Pin a GitHub release tag so your agent environment stays reproducible:
+
+```bash
+pi install git:github.com/injaneity/pi-computer-use#v0.2.0
+```
+
+The `postinstall` script copies the prebuilt binary for your architecture (`arm64` or `x64`) to `~/.pi/agent/helpers/pi-computer-use/bridge` and sets the executable bit.
+
+### Version pinning
+
+Always pin an explicit tag. Never install from the default branch in production.
+
+```bash
+# Install a specific release
+pi install git:github.com/injaneity/pi-computer-use#v0.2.0
+
+# Install locally from a checked-out copy (development only)
+pi install /absolute/path/to/pi-computer-use
+```
+
+Replace `v0.2.0` with the release tag you want to pin. Check the [GitHub releases page](https://github.com/injaneity/pi-computer-use/releases) for the latest version.
+
+<Note>
+  The `-l` flag (local install) installs the package for the current Pi session only and does not persist across restarts.
+
+  ```bash
+  pi install -l git:github.com/injaneity/pi-computer-use#v0.2.0
+  ```
+</Note>
+
+## Install via npm
+
+Use npm when you are integrating `pi-computer-use` into a Node.js project or need the TypeScript bridge as a library dependency:
+
+<CodeGroup>
+
+```bash latest
+npm install @injaneity/pi-computer-use
+```
+
+```bash pinned version
+npm install @injaneity/pi-computer-use@0.2.0
+```
+
+</CodeGroup>
+
+The npm `postinstall` script runs the same helper setup as the Pi install path.
+
+### Peer dependencies
+
+The npm package requires the following peers to be installed in your project:
+
+```json
+{
+  "@mariozechner/pi-ai": "*",
+  "@mariozechner/pi-coding-agent": "*",
+  "@sinclair/typebox": "*"
+}
+```
+
+## Grant macOS permissions
+
+On the first run, macOS will prompt you to grant permissions to the native helper binary. You must grant both before any tool will work.
+
+<Steps>
+  <Step title="Open Privacy & Security settings">
+    Go to **System Settings → Privacy & Security**.
+  </Step>
+
+  <Step title="Grant Accessibility access">
+    Select **Accessibility** from the sidebar and add:
+
+    ```text
+    ~/.pi/agent/helpers/pi-computer-use/bridge
+    ```
+
+    Accessibility access is required for all AX ref targeting: `click`, `double_click`, `set_text`, `scroll`, `keypress`, and `computer_actions`.
+  </Step>
+
+  <Step title="Grant Screen Recording access">
+    Select **Screen Recording** from the sidebar and add the same binary path:
+
+    ```text
+    ~/.pi/agent/helpers/pi-computer-use/bridge
+    ```
+
+    Screen Recording access is required for `screenshot` and for fallback screenshot captures when AX coverage is weak.
+  </Step>
+</Steps>
+
+<Warning>
+  If either permission is missing, tools will return a permissions error at runtime. Both permissions must be granted to the helper binary, not to the Pi process itself.
+</Warning>
+
+## Verify the installation
+
+Start Pi and run `/computer-use` to inspect the loaded configuration and confirm the extension is active:
+
+```text
+/computer-use
+```
+
+This command prints the effective config, all active config sources, and the current mode (browser use, strict AX, and more).
+
+## Remove pi-computer-use
+
+<CodeGroup>
+
+```bash Pi
+pi remove git:github.com/injaneity/pi-computer-use#v0.2.0
+```
+
+```bash npm
+npm remove @injaneity/pi-computer-use
+```
+
+</CodeGroup>
+
+After removing, you can also revoke the macOS permissions manually in **System Settings → Privacy & Security** if you no longer need the helper binary.
+
+## System requirements
+
+| Requirement | Minimum |
+| --- | --- |
+| macOS | 15 (Sequoia) |
+| Node.js | 20.6.0 |
+| Architecture | arm64, x64 |

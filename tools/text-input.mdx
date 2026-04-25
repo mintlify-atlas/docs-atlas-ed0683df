@@ -1,0 +1,87 @@
+---
+title: "type_text and set_text: text input tools reference"
+description: "Insert text at the cursor with type_text, or replace an entire AX text field value by ref with set_text. Covers when to use each tool."
+---
+
+`pi-computer-use` provides two distinct tools for text input: `type_text` for inserting text at the current cursor position, and `set_text` for replacing the entire value of an AX text control. Choosing the right tool depends on whether you need insertion or replacement semantics.
+
+## type_text
+
+Inserts text into the currently focused control at the current cursor position or selection. Call this after focusing a field with `click` when you want to append or insert text rather than replace the whole value.
+
+### Parameters
+
+<ParamField body="text" type="string" required>
+  The text to type. Inserted at the current cursor position or in place of the current selection.
+</ParamField>
+
+### Example
+
+```ts
+// Click a field first to focus it, then insert text
+click({ ref: "@e2" })
+type_text({ text: " inserted text" })
+```
+
+---
+
+## set_text
+
+Replaces the entire value of an AX text control using Accessibility set-value semantics. This is faster and more reliable than selecting all and typing, and does not require the field to have keyboard focus first.
+
+<Note>
+  `set_text` requires the target to have `canSetValue: true` in the AX target list. Check the `axTargets` from the latest screenshot before using a ref with `set_text`.
+</Note>
+
+### Parameters
+
+<ParamField body="text" type="string" required>
+  The replacement text value. The entire current value of the field is replaced.
+</ParamField>
+
+<ParamField body="ref" type="string">
+  Optional AX text target ref from the latest screenshot, e.g. `@e2`. The element must have `canSetValue` capability. When omitted, `set_text` operates on the currently focused text control.
+</ParamField>
+
+### Examples
+
+```ts
+// Replace a URL field by ref
+set_text({ ref: "@e2", text: "https://example.com" })
+
+// Replace focused field value (no ref)
+set_text({ text: "new value" })
+```
+
+---
+
+## When to use each tool
+
+| Scenario | Tool |
+|----------|------|
+| Replace a URL, search query, or form field | `set_text` with `ref` |
+| Append text after a cursor position | `type_text` |
+| Insert text at a selection | `type_text` |
+| Type into a field with no AX ref available | `click` then `type_text` |
+| Field has `canSetValue` capability | `set_text` |
+
+<Tip>
+  Prefer `set_text` with a `ref` when a matching text field appears in the latest AX targets. It uses AX set-value directly — no need to select-all, no cursor positioning, and it works in strict AX mode.
+</Tip>
+
+## Combining with keypress
+
+After setting or typing text, use `keypress` to submit or navigate:
+
+```ts
+set_text({ ref: "@e2", text: "https://example.com" })
+keypress({ keys: ["Enter"] })
+```
+
+```ts
+click({ ref: "@e3" })
+type_text({ text: "search term" })
+keypress({ keys: ["Enter"] })
+```
+
+For non-text keys like Enter, Tab, Backspace, or keyboard shortcuts, always use `keypress` — not `type_text`.
